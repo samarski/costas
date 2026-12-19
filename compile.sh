@@ -9,4 +9,6 @@ clang++ \
 -fno-trapping-math \
 -fvectorize \
 -fslp-vectorize costas.cpp \
+-Wall \
+-Wextra \
 -o costas.out

@@ -14,6 +14,8 @@ inj_map changes[32][32];
 
 int difference[32][32];
 bool print_permutations = false;
+bool use_phi_reduction = true;
+bool coprime_position[32];
 
 void print(unsigned int upto) {
     std::cout << "(";
@@ -24,16 +26,14 @@ void print(unsigned int upto) {
     std::cout << std::endl;
 }
 
-bool injective_so_far(int level, const unsigned int upto) {
+bool injective_so_far(unsigned int level, const unsigned int upto) {
 
     auto to = level;
-    // if (to > upto/2)
-    //    to = upto/2;
 
-    for (int k = 1; k <= to; k++) {
+    for (unsigned int k = 1; k <= to; k++) {
         int poz = difference[permutation[level]][permutation[level - k]];
 
-        if (inj[k] & (1 << (unsigned int)poz))
+        if (inj[k] & ((inj_map)1 << (unsigned int)poz))
             return false;
     }
 
@@ -42,10 +42,9 @@ bool injective_so_far(int level, const unsigned int upto) {
     for (unsigned int j = 1; j <= level; j++)
         chg[j] = src[j];
 
-
-    for (int k = 1; k <= to; k++) {
+    for (unsigned int k = 1; k <= to; k++) {
         int poz = difference[permutation[level]][permutation[level-k]];
-        inj[k] |= (1 << (unsigned int)poz);                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          
+        inj[k] |= ((inj_map)1 << (unsigned int)poz);
     }
 
     if (level == upto) {
@@ -80,6 +79,11 @@ void find_next(unsigned int level, unsigned int upto) {
     do {
         std::swap(permutation[level], permutation[k]);
 
+        if (use_phi_reduction && coprime_position[level] && permutation[level] < permutation[1]) {
+            std::swap(permutation[level], permutation[k]);
+            continue;
+        }
+
         if (injective_so_far(level, upto)) {
 
             if (level == upto) {
@@ -102,26 +106,26 @@ void find_next(unsigned int level, unsigned int upto) {
 }
 
 using FieldDescription = struct {
-    int p;
-    int n;
-    std::vector<int> partial;
+    unsigned int p;
+    unsigned int n;
+    std::vector<unsigned int> partial;
 };
 
 void prepare_difference_table(FieldDescription& fd) {
 
-    int p = 1;
-    for (int i = 1; i <= fd.n; i++)
+    unsigned int p = 1;
+    for (unsigned int i = 1; i <= fd.n; i++)
         p *= fd.p;
 
-    for (int i = 0; i < p; i++) {
-       for (int j = 0; j < p; j++) {
+    for (unsigned int i = 0; i < p; i++) {
+       for (unsigned int j = 0; j < p; j++) {
             int result = 0;
             int tp = p;
-            for (auto k = 1; k <= fd.n; k++) {
+            for (unsigned int k = 1; k <= fd.n; k++) {
                 tp = tp / fd.p;
-                auto ti = (i / tp) % fd.p;
-                auto tj = (j / tp) % fd.p;
-                auto tr = ti - tj;
+                int ti = (i / tp) % fd.p;
+                int tj = (j / tp) % fd.p;
+                int tr = ti - tj;
                 if (tr < 0)
                     tr += fd.p;
 
@@ -138,45 +142,83 @@ void find(FieldDescription& fd) {
 
     prepare_difference_table(fd);
 
-    int p = 1;
-    for (int i = 1; i <= fd.n; i++)
+    unsigned int p = 1;
+    for (unsigned int i = 1; i <= fd.n; i++)
         p *= fd.p;
 
-    for (int i = 0; i <= p-1; i++) {
+    for (unsigned int i = 0; i <= p-1; i++) {
         permutation[i] = i+1;
     }
 
-    for (int k = 1; k <= p-2; k++) {
+    for (unsigned int k = 1; k <= p-2; k++) {
         // for all k we have \alpha^k (0) - 0 = 0
         inj[k] = 1;
     }
 
     // partial[0] should always be 1
-    for (int level = 1; level < fd.partial.size(); level++) {
+    for (unsigned int level = 1; level < fd.partial.size(); level++) {
         std::swap(permutation[level], permutation[fd.partial[level]-1]);
     }
 
-    for (int level = 1; level < fd.partial.size(); level++) {
-        for (int k = 1; k <= level; k++) { 
+    for (unsigned int level = 1; level < fd.partial.size(); level++) {
+        for (unsigned int k = 1; k <= level; k++) { 
             int res = difference[permutation[level]][permutation[level-k]];
-            inj[k] |= (1 << (unsigned int)res);                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          
+            inj[k] |= ((inj_map)1 << (unsigned int)res);
         }
+    }
+
+    int phi = 0;
+    for (unsigned int t = 1; t <= p-2; t++) {
+        int a = t, b = p-1;
+        while (b) { int r = a % b; a = b; b = r; }
+        coprime_position[t] = (a == 1) && (t > 1);
+        if (a == 1)
+            phi++;
     }
 
     counter = 0;
 
+    // a given partial prefix must itself respect the reduction
+    bool prefix_ok = true;
+    if (use_phi_reduction)
+        for (unsigned int level = 2; level < fd.partial.size(); level++)
+            if (coprime_position[level] && permutation[level] < permutation[1])
+                prefix_ok = false;
+
+    auto start = std::chrono::high_resolution_clock::now();
+    if (prefix_ok)
+        find_next(fd.partial.empty() ? 1 : fd.partial.size(), p-2);
+    auto end = std::chrono::high_resolution_clock::now();
+
+    auto total = use_phi_reduction ? counter * phi : counter;
+
+    std::cout << "Total count: " << total
+              << " (" << std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count()
+              << " ms)" << std::endl;
+
+    /*
     find_next(fd.partial.empty() ? 1 : fd.partial.size(), p-2);
 
     std::cout << "Total count: " << counter << std::endl;
+    */
 }
 
 
-int main() {
+int main(int argc, char* argv[]) {
     using namespace std::chrono;
+
+    for (int i = 1; i < argc; i++)
+        if (std::string(argv[i]) == "--no-reduction")
+            use_phi_reduction = false;
+
+    if (!use_phi_reduction)
+        for (int i = 1; i < argc; i++)
+            if (std::string(argv[i]) == "--print-permutations")
+                print_permutations = true; // only if --no-reduction is set
 
     auto start = high_resolution_clock::now();
 
-    auto listOfFields = std::vector<std::pair<int,int>>{
+    auto listOfFields = std::vector<std::pair<unsigned int, unsigned int>>{
         {3,1},
         {2,2},
         {5,1},
@@ -198,7 +240,7 @@ int main() {
         std::cout << "p=" << f.first << ", n=" << f.second << ": ";
         if (print_permutations)
             std::cout << std::endl;
-        auto fd = FieldDescription{f.first, f.second, std::vector<int>{}};
+        auto fd = FieldDescription{f.first, f.second, std::vector<unsigned int>{}};
         find(fd);
     }
     
@@ -207,7 +249,7 @@ int main() {
 
     std::cout << "Execution time: "
               << duration.count()
-              << " seconds\n";
+              << " ms" << std::endl;
 
     return 0;
 }
