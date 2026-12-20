@@ -9,8 +9,8 @@ family $Ort$ of orthomorphisms $g$ with $g(0)=0$ whose powers $g^k$, $1\le k\le 
 all orthomorphisms. This program enumerates $Ort$ for every finite field $\mathbb{F}_q$,
 $q=p^n\le 64$, by a backtracking search over $(q-1)$-cycles, using bit masks for the
 injectivity checks. For all $q<30$ the counts agree with the number of maps of the form
-$L(\alpha L^{-1}(x))$, which confirms that every Costas polynomial over these fields is of
-the form $L(x^s)$.
+$L(\beta L^{-1}(x))$ with $\beta$ primitive, which confirms that every Costas polynomial 
+over these fields is of the form $L(x^s)$.
 
 ## Build and run
 
@@ -34,8 +34,8 @@ the search tree and the running time.
 Options:
 
 - `--no-reduction` turns off the $\varphi(q-1)$ reduction (cycles $g^j$, $\gcd(j,q-1)=1$,
-  are counted once and the result is multiplied by $\varphi(q-1)$). Only with this option
-  does `--print-permutations` print every cycle found.
+  are counted once and the result is multiplied by $\varphi(q-1)$). 
+- `--print-permutations` prints every representative (or cycle if `--no-reduction` is turned off)
 - `--q=num` runs only the field with `num` elements.
 
 Expected output (number of elements of $Ort$):

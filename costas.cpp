@@ -216,6 +216,8 @@ int main(int argc, char* argv[]) {
         std::string arg = argv[i];
         if (arg == "--no-reduction")
             use_phi_reduction = false;
+        else if (std::string(argv[i]) == "--print-permutations")
+            print_permutations = true;
         else if (arg.rfind("--q=", 0) == 0) {
             // --q=31 or --q=32: run only this field
             unsigned int q = std::stoul(arg.substr(4)), p = 2;
@@ -229,11 +231,6 @@ int main(int argc, char* argv[]) {
             selected.push_back({p, n});
         }
     }
-
-    if (!use_phi_reduction)
-        for (int i = 1; i < argc; i++)
-            if (std::string(argv[i]) == "--print-permutations")
-                print_permutations = true; // only if --no-reduction is set
 
     auto start = high_resolution_clock::now();
 
