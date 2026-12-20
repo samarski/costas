@@ -4,23 +4,29 @@
 #include <iomanip>
 #include <vector> 
 #include <utility>
+#include <cstdint>
+#include <string>
 
-int permutation[32];
-int counter;
+// q = p^n must satisfy q <= MAXQ, since the differences are stored as bits of a 64-bit mask
+constexpr unsigned int MAXQ = 64;
 
-typedef unsigned int inj_map;
-inj_map inj[32];
-inj_map changes[32][32];
+int permutation[MAXQ];
+long long counter;
+long long nodes;
 
-int difference[32][32];
+typedef std::uint64_t inj_map;
+inj_map inj[MAXQ];
+inj_map changes[MAXQ][MAXQ];
+
+int difference[MAXQ][MAXQ];
 bool print_permutations = false;
 bool use_phi_reduction = true;
-bool coprime_position[32];
+bool coprime_position[MAXQ];
 
-void print(unsigned int upto) {
+void print(const int* perm, unsigned int upto) {
     std::cout << "(";
     for (unsigned int k = 0; k <= upto; k++) {
-        std::cout << std::setw(2) << permutation[k];
+        std::cout << std::setw(2) << perm[k];
         std::cout << ((k == upto) ? ')' : ',');
     }
     std::cout << std::endl;
@@ -85,11 +91,12 @@ void find_next(unsigned int level, unsigned int upto) {
         }
 
         if (injective_so_far(level, upto)) {
+            nodes++;
 
             if (level == upto) {
                 counter++;
                 if (print_permutations)
-                    print(upto);
+                    print(permutation, upto);
             }
             else {
                 find_next(level+1, upto);
@@ -177,6 +184,7 @@ void find(FieldDescription& fd) {
     }
 
     counter = 0;
+    nodes = 0;
 
     // a given partial prefix must itself respect the reduction
     bool prefix_ok = true;
@@ -190,26 +198,37 @@ void find(FieldDescription& fd) {
         find_next(fd.partial.empty() ? 1 : fd.partial.size(), p-2);
     auto end = std::chrono::high_resolution_clock::now();
 
-    auto total = use_phi_reduction ? counter * phi : counter;
+    long long total = use_phi_reduction ? counter * phi : counter;
 
     std::cout << "Total count: " << total
-              << " (" << std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count()
+              << " (" << nodes << " nodes, "
+              << std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count()
               << " ms)" << std::endl;
-
-    /*
-    find_next(fd.partial.empty() ? 1 : fd.partial.size(), p-2);
-
-    std::cout << "Total count: " << counter << std::endl;
-    */
 }
 
 
 int main(int argc, char* argv[]) {
     using namespace std::chrono;
 
-    for (int i = 1; i < argc; i++)
-        if (std::string(argv[i]) == "--no-reduction")
+    std::vector<std::pair<unsigned int, unsigned int>> selected;
+
+    for (int i = 1; i < argc; i++) {
+        std::string arg = argv[i];
+        if (arg == "--no-reduction")
             use_phi_reduction = false;
+        else if (arg.rfind("--q=", 0) == 0) {
+            // --q=31 or --q=32: run only this field
+            unsigned int q = std::stoul(arg.substr(4)), p = 2;
+            while (q % p) p++;
+            unsigned int n = 0, r = q;
+            while (r % p == 0) { r /= p; n++; }
+            if (r != 1 || q < 3 || q > MAXQ) {
+                std::cerr << "q must be a prime power with 3 <= q <= " << MAXQ << std::endl;
+                return 1;
+            }
+            selected.push_back({p, n});
+        }
+    }
 
     if (!use_phi_reduction)
         for (int i = 1; i < argc; i++)
@@ -235,6 +254,9 @@ int main(int argc, char* argv[]) {
         {3,3},
         {29,1}
     };
+
+    if (!selected.empty())
+        listOfFields = selected;
 
     for (auto& f: listOfFields) {
         std::cout << "p=" << f.first << ", n=" << f.second << ": ";

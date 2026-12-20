@@ -7,7 +7,7 @@ Orthomorphisms* by A. Muratović-Ribić and A. Balašev-Samarski
 By the main theorem of the paper, Costas polynomials over $\mathbb{F}_q$ correspond to the
 family $Ort$ of orthomorphisms $g$ with $g(0)=0$ whose powers $g^k$, $1\le k\le q-2$, are
 all orthomorphisms. This program enumerates $Ort$ for every finite field $\mathbb{F}_q$,
-$q=p^n\le 32$, by a backtracking search over $(q-1)$-cycles, using bit masks for the
+$q=p^n\le 64$, by a backtracking search over $(q-1)$-cycles, using bit masks for the
 injectivity checks. For all $q<30$ the counts agree with the number of maps of the form
 $L(\alpha L^{-1}(x))$, which confirms that every Costas polynomial over these fields is of
 the form $L(x^s)$.
@@ -27,8 +27,16 @@ With GCC:
 g++ -O3 -march=native -o costas.out costas.cpp
 ```
 
-The fields are listed as pairs `{p, n}` in `main()` in `costas.cpp`. To print every
-cycle found, set `print_permutations = true`.
+The fields are listed as pairs `{p, n}` in `main()` in `costas.cpp`; `--q=32` runs only
+the field with 32 elements. Every line reports the count, the number of visited nodes of
+the search tree and the running time.
+
+Options:
+
+- `--no-reduction` turns off the $\varphi(q-1)$ reduction (cycles $g^j$, $\gcd(j,q-1)=1$,
+  are counted once and the result is multiplied by $\varphi(q-1)$). Only with this option
+  does `--print-permutations` print every cycle found.
+- `--q=num` runs only the field with `num` elements.
 
 Expected output (number of elements of $Ort$):
 
@@ -50,4 +58,5 @@ p=3, n=3: Total count: 1728
 p=29, n=1: Total count: 12
 ```
 
-Fields up to $q=19$ take a few minutes on a single core; $q\ge 23$ takes hours.
+Fields up to $q=19$ take a few seconds on a single core; $q=23$ takes about 10 minutes and
+$q\ge 25$ takes hours.
