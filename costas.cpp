@@ -21,6 +21,8 @@ inj_map changes[MAXQ][MAXQ];
 int difference[MAXQ][MAXQ];
 bool print_permutations = false;
 bool use_phi_reduction = true;
+bool use_linear = false;        // canonical form under conjugation by F_p-linear bijections
+unsigned int field_p;
 bool coprime_position[MAXQ];
 
 void print(const int* perm, unsigned int upto) {
@@ -79,11 +81,16 @@ bool injective_so_far(unsigned int level, const unsigned int upto) {
     return true;
 }
 
-void find_next(unsigned int level, unsigned int upto) {
+void find_next(unsigned int level, unsigned int upto, unsigned int bound) {
 
     unsigned int k = level;
     do {
         std::swap(permutation[level], permutation[k]);
+
+        if (use_linear && (unsigned int)permutation[level] > bound) {
+            std::swap(permutation[level], permutation[k]);
+            continue;
+        }
 
         if (use_phi_reduction && coprime_position[level] && permutation[level] < permutation[1]) {
             std::swap(permutation[level], permutation[k]);
@@ -99,7 +106,8 @@ void find_next(unsigned int level, unsigned int upto) {
                     print(permutation, upto);
             }
             else {
-                find_next(level+1, upto);
+                find_next(level+1, upto,
+                          (unsigned int)permutation[level] == bound ? bound * field_p : bound);
             }
 
             inj_map* __restrict izm = changes[level];
@@ -148,6 +156,7 @@ void prepare_difference_table(FieldDescription& fd) {
 void find(FieldDescription& fd) {
 
     prepare_difference_table(fd);
+    field_p = fd.p;
 
     unsigned int p = 1;
     for (unsigned int i = 1; i <= fd.n; i++)
@@ -162,43 +171,65 @@ void find(FieldDescription& fd) {
         inj[k] = 1;
     }
 
-    // partial[0] should always be 1
-    for (unsigned int level = 1; level < fd.partial.size(); level++) {
-        std::swap(permutation[level], permutation[fd.partial[level]-1]);
-    }
-
-    for (unsigned int level = 1; level < fd.partial.size(); level++) {
-        for (unsigned int k = 1; k <= level; k++) { 
-            int res = difference[permutation[level]][permutation[level-k]];
-            inj[k] |= ((inj_map)1 << (unsigned int)res);
-        }
-    }
-
     int phi = 0;
-    for (unsigned int t = 1; t <= p-2; t++) {
-        int a = t, b = p-1;
-        while (b) { int r = a % b; a = b; b = r; }
-        coprime_position[t] = (a == 1) && (t > 1);
-        if (a == 1)
-            phi++;
-    }
-
     counter = 0;
     nodes = 0;
 
-    // a given partial prefix must itself respect the reduction
+    if (use_phi_reduction) {
+        // set table of coprime positions
+        for (unsigned int t = 1; t <= p-2; t++) {
+            int a = t, b = p-1;
+            while (b) { int r = a % b; a = b; b = r; }
+            coprime_position[t] = (a == 1) && (t > 1);
+            if (a == 1)
+                phi++;
+        }
+    }
+
+    // a given prefix (c_0, c_1, ..., c_t), c_0 = 1, is moved to the front of the permutation;
+    // after earlier swaps a value need not be at its initial position, so it is searched for
     bool prefix_ok = true;
-    if (use_phi_reduction)
-        for (unsigned int level = 2; level < fd.partial.size(); level++)
-            if (coprime_position[level] && permutation[level] < permutation[1])
+    unsigned int bound = fd.p;
+    for (unsigned int level = 1; level < fd.partial.size(); level++) {
+        unsigned int pos = level;
+        while ((unsigned int)permutation[pos] != fd.partial[level])
+            pos++;
+        std::swap(permutation[level], permutation[pos]);
+
+        // the prefix must itself be injective, otherwise its subtree contains no element of Ort
+        for (unsigned int k = 1; k <= level; k++) {
+            int res = difference[permutation[level]][permutation[level-k]];
+            if (inj[k] & ((inj_map)1 << (unsigned int)res))
                 prefix_ok = false;
+            inj[k] |= ((inj_map)1 << (unsigned int)res);
+        }
+
+        // and must respect the reduction that find_next() applies at every level
+        if (use_phi_reduction && coprime_position[level] && permutation[level] < permutation[1])
+            prefix_ok = false;
+        if (use_linear) {
+            if ((unsigned int)permutation[level] > bound)
+                prefix_ok = false;
+            else if ((unsigned int)permutation[level] == bound)
+                bound *= fd.p;
+        }
+    }
 
     auto start = std::chrono::high_resolution_clock::now();
     if (prefix_ok)
-        find_next(fd.partial.empty() ? 1 : fd.partial.size(), p-2);
+        find_next(fd.partial.empty() ? 1 : fd.partial.size(), p-2, bound);
     auto end = std::chrono::high_resolution_clock::now();
 
-    long long total = use_phi_reduction ? counter * phi : counter;
+    long long total = counter;
+    if (use_linear) {
+        long long gl = 1;
+        for (unsigned int i = 0, pi = 1; i < fd.n; i++, pi *= fd.p)
+            gl *= (long long)p - pi;
+        total *= (gl / (p - 1));
+    }
+    else if (use_phi_reduction) {
+        total *= phi;
+    }
 
     std::cout << "Total count: " << total
               << " (" << nodes << " nodes, "
@@ -211,13 +242,25 @@ int main(int argc, char* argv[]) {
     using namespace std::chrono;
 
     std::vector<std::pair<unsigned int, unsigned int>> selected;
+    std::vector<unsigned int> partial;
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
         if (arg == "--no-reduction")
             use_phi_reduction = false;
+        else if (arg == "--linear")
+            use_linear = true;
         else if (std::string(argv[i]) == "--print-permutations")
             print_permutations = true;
+        else if (arg == "--partial") {
+            // --partial 1 3 5: search only the subtree of the prefix (c_0, c_1, c_2) = (1, 3, 5)
+            while (i+1 < argc && argv[i+1][0] >= '0' && argv[i+1][0] <= '9')
+                partial.push_back(std::stoul(argv[++i]));
+            if (partial.empty()) {
+                std::cerr << "--partial needs a prefix, e.g. --partial 1 3 5" << std::endl;
+                return 1;
+            }
+        }
         else if (arg.rfind("--q=", 0) == 0) {
             // --q=31 or --q=32: run only this field
             unsigned int q = std::stoul(arg.substr(4)), p = 2;
@@ -230,7 +273,35 @@ int main(int argc, char* argv[]) {
             }
             selected.push_back({p, n});
         }
+        else {
+            std::cerr << "unknown option: " << arg << std::endl;
+            return 1;
+        }
     }
+
+    if (!partial.empty()) {
+        if (selected.size() != 1) {
+            std::cerr << "--partial requires exactly one field, given by --q=num" << std::endl;
+            return 1;
+        }
+        unsigned int q = 1;
+        for (unsigned int i = 0; i < selected[0].second; i++)
+            q *= selected[0].first;
+        bool ok = partial[0] == 1 && partial.size() <= q-2;
+        for (unsigned int i = 0; ok && i < partial.size(); i++) {
+            ok = partial[i] >= 1 && partial[i] <= q-1;
+            for (unsigned int j = 0; ok && j < i; j++)
+                ok = partial[i] != partial[j];
+        }
+        if (!ok) {
+            std::cerr << "--partial: the prefix must start with 1, consist of distinct values "
+                      << "1, ..., " << q-1 << " and have at most " << q-2 << " elements" << std::endl;
+            return 1;
+        }
+    }
+
+    if (use_linear)
+        use_phi_reduction = false;   // the two reductions are not combined
 
     auto start = high_resolution_clock::now();
 
@@ -259,7 +330,7 @@ int main(int argc, char* argv[]) {
         std::cout << "p=" << f.first << ", n=" << f.second << ": ";
         if (print_permutations)
             std::cout << std::endl;
-        auto fd = FieldDescription{f.first, f.second, std::vector<unsigned int>{}};
+        auto fd = FieldDescription{f.first, f.second, partial};
         find(fd);
     }
     

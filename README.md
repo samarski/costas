@@ -33,10 +33,38 @@ the search tree and the running time.
 
 Options:
 
-- `--no-reduction` turns off the $\varphi(q-1)$ reduction (cycles $g^j$, $\gcd(j,q-1)=1$,
-  are counted once and the result is multiplied by $\varphi(q-1)$). 
-- `--print-permutations` prints every representative (or cycle if `--no-reduction` is turned off)
-- `--q=num` runs only the field with `num` elements.
+- `--no-reduction` turns off the $\varphi(q-1)$ reduction. By default, the cycles $g^j$,
+  $\gcd(j,q-1)=1$, are counted once and the result is multiplied by $\varphi(q-1)$; with
+  this option every cycle is enumerated.
+- `--print-permutations` prints every representative found, or every cycle when used
+  together with `--no-reduction`.
+- `--q=num` runs only the field with `num` elements ($q=p^n\le 64$).
+- `--linear` counts one representative of each class under conjugation by $\mathbb{F}_p$-linear
+  bijections and multiplies the result by $|GL(n,p)|/(q-1)$; it replaces the
+  $\varphi(q-1)$ reduction (see Section 3.1 of the paper).
+- `--partial c0 c1 ... ct` searches only the subtree of cycles that start with the prefix
+  $(c_0,c_1,\ldots,c_t)$. It requires `--q=num`. Field elements are written as integers
+  $1,\ldots,q-1$ (the base-$p$ digits of an integer are the coordinates of the element),
+  the prefix must start with $c_0=1$, its values must be distinct, and it may have at most
+  $q-2$ elements. A prefix that is not injective or that violates the active reduction has
+  an empty subtree and reports 0.
+
+## Splitting the search
+
+Subtrees with different prefixes are disjoint, so the search can be split into independent
+jobs, for example over all pairs $(c_1,c_2)$, $2\le c_1,c_2\le q-1$, $c_1\ne c_2$. Each job
+reports the count of its subtree multiplied by the same factor as the full search
+($\varphi(q-1)$, $|GL(n,p)|/(q-1)$, or 1 with `--no-reduction`), so the sum over all jobs is
+the total count. For example:
+
+```sh
+q=11
+for a in $(seq 2 $((q-1))); do for b in $(seq 2 $((q-1))); do
+  [ $a = $b ] || ./costas.out --q=$q --partial 1 $a $b
+done; done | grep -o 'Total count: [0-9]*' | awk '{ s += $3 } END { print s }'   # prints 4
+```
+
+The jobs can run in parallel.
 
 Expected output (number of elements of $Ort$):
 
