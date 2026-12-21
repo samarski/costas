@@ -8,9 +8,9 @@ By the main theorem of the paper, Costas polynomials over $\mathbb{F}_q$ corresp
 family $Ort$ of orthomorphisms $g$ with $g(0)=0$ whose powers $g^k$, $1\le k\le q-2$, are
 all orthomorphisms. This program enumerates $Ort$ for every finite field $\mathbb{F}_q$,
 $q=p^n\le 64$, by a backtracking search over $(q-1)$-cycles, using bit masks for the
-injectivity checks. For all $q<30$ the counts agree with the number of maps of the form
-$L(\beta L^{-1}(x))$ with $\beta$ primitive, which confirms that every Costas polynomial 
-over these fields is of the form $L(x^s)$.
+injectivity checks. For all $q<30$ and, with `--linear`, for $q=32$, the counts agree with 
+the number of maps of the form $L(\beta L^{-1}(x))$ with $\beta$ primitive, which confirms 
+that every Costas polynomial over these fields is of the form $L(x^s)$.
 
 ## Build and run
 
@@ -25,6 +25,36 @@ With GCC:
 
 ```sh
 g++ -O3 -march=native -o costas.out costas.cpp
+```
+
+Expected output (number of elements of $Ort$):
+
+```
+p=3, n=1: Total count: 1
+p=2, n=2: Total count: 2
+p=5, n=1: Total count: 2
+p=7, n=1: Total count: 2
+p=2, n=3: Total count: 48
+p=3, n=2: Total count: 12
+p=11, n=1: Total count: 4
+p=13, n=1: Total count: 4
+p=2, n=4: Total count: 2688
+p=17, n=1: Total count: 8
+p=19, n=1: Total count: 6
+p=23, n=1: Total count: 10
+p=5, n=2: Total count: 80
+p=3, n=3: Total count: 1728
+p=29, n=1: Total count: 12
+```
+
+Fields up to $q=19$ take a few seconds on a single core, $q=23$ about 5 minutes,
+and $q=29$ about five days, so the full run takes several days; use `--q=num`
+to run a single field and `--partial` to split the search for $q=29$.
+
+With `--linear`, the field with 32 elements takes about 45 minutes on a single core:
+
+```sh
+./costas.out --q=32 --linear     # Total count: 1935360
 ```
 
 The fields are listed as pairs `{p, n}` in `main()` in `costas.cpp`; `--q=32` runs only
@@ -66,25 +96,6 @@ done; done | grep -o 'Total count: [0-9]*' | awk '{ s += $3 } END { print s }'  
 
 The jobs can run in parallel.
 
-Expected output (number of elements of $Ort$):
-
-```
-p=3, n=1: Total count: 1
-p=2, n=2: Total count: 2
-p=5, n=1: Total count: 2
-p=7, n=1: Total count: 2
-p=2, n=3: Total count: 48
-p=3, n=2: Total count: 12
-p=11, n=1: Total count: 4
-p=13, n=1: Total count: 4
-p=2, n=4: Total count: 2688
-p=17, n=1: Total count: 8
-p=19, n=1: Total count: 6
-p=23, n=1: Total count: 10
-p=5, n=2: Total count: 80
-p=3, n=3: Total count: 1728
-p=29, n=1: Total count: 12
-```
-
-Fields up to $q=19$ take a few seconds on a single core; $q=23$ takes about 10 minutes and
-$q\ge 25$ takes hours.
+With `--linear` the prefix is heavily restricted (for $q=32$, $c_1=2$ and
+$c_2\in\{3,4\}$), so the split over $(c_1,c_2)$ gives only two jobs; use longer
+prefixes such as `1 2 a b c` to obtain enough jobs.
